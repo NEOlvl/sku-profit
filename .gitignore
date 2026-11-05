@@ -1,0 +1,23 @@
+# окружение и кэши
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# секреты и токены
+.env
+.env.*
+*.token
+*.key
+*.pem
+secrets*
+
+# реальные данные и результаты запусков (в репозиторий не попадают)
+/data/
+out/
+demo/
+*.xlsx
+!tests/data/*.xlsx
+!docs/screenshots/*

@@ -1,0 +1,144 @@
+# Версия 3.1 по ТЗ разработчику, разделы 6.2-6.4, 6.9, 6.10.
+# Статусы: source = названо в статье SelSup, guess = предположение, confirmed = проверено на файле.
+# Заголовки столбцов XLSX открытым кодом НЕ подтверждены: всё со статусом guess проверяется
+# на реальном файле (этап 0, утилита inspect).
+
+columns:
+  seller_article:
+    aliases: ["Артикул поставщика", "Артикул продавца"]   # sa_name [ИСТОЧНИК-2024]; vendorCode в API 2026
+    status: guess
+    required: true
+  barcode:
+    aliases: ["Баркод", "Бар-код"]
+    status: source
+    required: false
+  subject:
+    aliases: ["Предмет"]
+    status: source
+    required: false
+  supply_no:
+    aliases: ["Номер поставки"]
+    status: source
+    required: false
+  doc_type:
+    aliases: ["Тип документа"]
+    status: source
+    required: false
+  payment_reason:
+    aliases: ["Обоснование для оплаты"]
+    status: source
+    required: true
+  qty:
+    aliases: ["Количество", "Кол-во"]
+    status: guess
+    required: true
+  sale_amount:
+    aliases: ["Вайлдберриз реализовал Товар (Пр)", "Сумма продаж (возвратов)"]
+    status: source
+    required: true
+  payout_amount:
+    aliases: ["К перечислению Продавцу за реализованный Товар"]
+    status: source
+    required: true
+  commission_pct:
+    aliases: ["Размер кВВ, %"]
+    status: source
+    required: false
+  commission_amount:
+    aliases: ["Вознаграждение Вайлдберриз (ВВ), без НДС"]
+    status: source
+    required: false
+  delivery_amount:
+    aliases: ["Услуги по доставке товара покупателю", "Стоимость логистики"]
+    status: guess
+    required: true
+  penalty_amount:
+    aliases: ["Общая сумма штрафов", "Штрафы"]
+    status: guess
+    required: true
+  storage_amount:
+    aliases: ["Хранение", "Платное хранение"]
+    status: guess
+    required: false
+  acceptance_amount:
+    aliases: ["Операции при приёмке", "Платная приёмка"]
+    status: guess
+    required: false
+  deduction_amount:
+    aliases: ["Удержания", "Прочие удержания/выплаты"]
+    status: guess
+    required: false
+  additional_payment:
+    aliases: ["Доплаты"]
+    status: guess
+    required: false
+  # Свои столбцы для операций, лежащих не в столбце логистики (rebillLogisticCost, ppvz_reward).
+  # Заголовки XLSX неизвестны, это предположение; проверить на файле.
+  rebill_logistic_cost:
+    aliases: ["Возмещение издержек по перевозке/по складским операциям с товаром",
+              "Возмещение издержек по перевозке"]
+    status: guess
+    required: false
+  ppvz_reward:
+    aliases: ["Возмещение за выдачу и возврат товаров на ПВЗ"]
+    status: guess
+    required: false
+  penalty_kind:
+    aliases: ["Виды доставок, штрафов и корректировок ВВ"]
+    status: source
+    required: false
+  srid:
+    aliases: ["Srid"]
+    status: source
+    required: false
+
+# Правила сверху вниз, побеждает первое совпавшее. Сравнение без регистра и без ё по payment_reason.
+# Порядок важен: сторно, затем специфичные, затем общее «логистик».
+reason_rules:
+  - {match: equals,   values: ["продажа"],  kind: SALE}
+  - {match: equals,   values: ["возврат"],  kind: RETURN}
+  - {match: contains, values: ["коррекц"],  kind: CORRECTION}
+  - {match: contains, values: ["компенсац"], kind: COMPENSATION}
+  - {match: contains, values: ["штраф"],    kind: PENALTY}
+  # 5а: сторно ДО общего «логистик», иначе его перехватит правило логистики
+  - {match: contains, values: ["логистика сторно"], kind: LOGISTICS_REVERSAL}
+  # 5б: уже внутри «К перечислению», второй раз не вычитается [ОТКРЫТО]
+  - {match: contains, values: ["эквайринг", "платёжных услуг"], kind: INCLUDED}
+  # специфичные логистические операции со своим столбцом суммы
+  - {match: contains, values: ["возмещение издержек по перевозке", "перевыставление расходов по логистике"],
+     kind: LOGISTICS, amount_column: rebill_logistic_cost}
+  - {match: contains, values: ["возмещение за выдачу и возврат товаров на пвз"],
+     kind: LOGISTICS, amount_column: ppvz_reward, switch: pvz_included_in_payout}
+  # общее правило логистики (столбец delivery_amount)
+  - {match: contains, values: ["логистик", "возмещение издержек", "выдача и возврат", "платная доставка"], kind: LOGISTICS}
+  - {match: contains, values: ["хранен"],   kind: STORAGE}
+  - {match: contains, values: ["обработка товара", "приёмк", "приемк"], kind: ACCEPTANCE}
+  - {match: contains, values: ["удержани", "кешбэк", "кэшбэк", "вывести сейчас"], kind: DEDUCTION}
+  # всё остальное -> UNKNOWN (предупреждение W002)
+
+# Умолчание столбца суммы для kind, если у правила нет своего amount_column.
+kind_amount_column:
+  LOGISTICS: delivery_amount
+  LOGISTICS_REVERSAL: delivery_amount
+  PENALTY: penalty_amount
+  STORAGE: storage_amount
+  ACCEPTANCE: acceptance_amount
+  DEDUCTION: deduction_amount
+  CORRECTION: deduction_amount     # открыто, вопрос 4
+  COMPENSATION: deduction_amount   # открыто, вопрос 4
+
+# Входит ли «Возмещение за выдачу и возврат товаров на ПВЗ» уже в «К перечислению» [ОТКРЫТО].
+# false: вычитается как логистика (по умолчанию). true: kind INCLUDED, не вычитается.
+# Проверяется сверкой «Итого к оплате» на реальном файле.
+pvz_included_in_payout: false
+
+# Знак корректировки (amount_sign) определяется по названию операции. Правила пока пусты
+# (вопрос 4): корректировка с неопределённым знаком даёт W002, сумма не учитывается.
+# Пример: - {contains: ["коррекция продажи"], sign: 1}
+correction_sign_rules: []
+
+# +1 как есть, -1 поменять знак, abs по модулю. Вопрос 2: до проверки на файле везде abs.
+# per_column позволяет переопределить для отдельного логического столбца.
+signs:
+  default: abs
+  per_column: {}
