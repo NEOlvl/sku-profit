@@ -53,8 +53,8 @@ def test_golden_example():  # T1
     assert res.margin == Decimal("0.165")
     assert (res.total_sales_all, res.total_payout_all, res.total_to_pay) == (
         5600*R, 4480*R, 3690*R)
-    assert [(m.code, m.article) for m in res.messages] == [
-        ("I001", "A3"), ("W001", "A3"), ("W003", None)]  # W003: хранение, приёмка, удержание
+    # ровно W001 и I001 для A3; хранение, приёмка и удержание без артикула W003 не дают
+    assert [(m.code, m.article) for m in res.messages] == [("I001", "A3"), ("W001", "A3")]
     assert [a.article for a in res.articles] == ["A2", "A1", "A3"]  # убытки сверху, без закупки в конце
 
 
@@ -83,10 +83,20 @@ def test_no_cost_excluded_but_in_reconciliation():  # T4
     assert [a.article for a in res.without_cost] == ["A3"]
 
 
-def test_rows_without_article(cfg):  # T7
-    res = calculate(golden_ops(), ADS, COSTS)
+def test_general_rows_without_article_give_no_w003():  # T7
+    """Хранение, приёмка, удержания без артикула: артикула нет по определению."""
+    general = [op(Kind.STORAGE, amount=120), op(Kind.ACCEPTANCE, amount=80),
+               op(Kind.DEDUCTION, amount=40)]
+    res = calculate(general, {}, COSTS)
+    assert "W003" not in {m.code for m in res.messages}
+    assert (res.storage, res.acceptance, res.other) == (120 * R, 80 * R, 40 * R)
+
+    # а логистика без артикула и без баркода по-прежнему даёт W003
+    res = calculate([*general, op(Kind.LOGISTICS, amount=10)], {}, COSTS)
     w003 = [m for m in res.messages if m.code == "W003"]
-    assert len(w003) == 1 and "): 3," in w003[0].text and "240.00" in w003[0].text
+    assert len(w003) == 1
+    assert "(нет артикула и баркода): 1 строк, сумма 10.00" in w003[0].text
+    assert (res.storage, res.acceptance, res.other) == (120 * R, 80 * R, 50 * R)
 
 
 def test_return_without_sale(cfg):  # T8

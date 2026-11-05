@@ -84,7 +84,7 @@ def test_reversal_without_article_makes_other_negative():
     assert res.total_to_pay == (80 + 30) * R          # общие расходы уменьшили удержания
     assert res.profit == (80 - 10 + 30) * R
     w003 = [m for m in res.messages if m.code == "W003"]
-    assert len(w003) == 1 and "): 2," in w003[0].text and "сумма -30.00" in w003[0].text
+    assert len(w003) == 1 and "): 2 строк," in w003[0].text and "сумма -30.00" in w003[0].text
 
 
 def test_barcode_recovery(cfg, tmp_path):  # T20

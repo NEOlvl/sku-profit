@@ -34,7 +34,7 @@ class Aggregates:
     other_rest: int = 0    # часть O: логистика (с учётом сторно) и штрафы без артикула; бывает < 0
     compensation: int = 0  # K: компенсации и доплаты
     correction: int = 0    # CORR (со знаком)
-    # расходные строки без артикула (W003): причина -> [строк, сумма со знаком расхода]
+    # строки логистики, сторно и штрафов без артикула (W003): причина -> [строк, сумма со знаком]
     unattributed_expenses: dict[str, list[int]] = field(default_factory=dict)
     # продажи и возвраты без артикула (W009): в прибыль и O не входят, учтены в сверке
     unattributed_sales: int = 0
@@ -106,15 +106,14 @@ def aggregate(ops: Iterable[Operation]) -> Aggregates:
             else:
                 agg.other_rest += op.amount
                 note_expense(op, op.amount)
-        elif kind is Kind.STORAGE:  # всегда общие, даже если артикул указан
+        # хранение, приёмка, удержания: артикула нет по определению, всегда общие корзины,
+        # предупреждения W003 не даём (это не аномалия)
+        elif kind is Kind.STORAGE:
             agg.storage += op.amount
-            note_expense(op, op.amount)
         elif kind is Kind.ACCEPTANCE:
             agg.acceptance += op.amount
-            note_expense(op, op.amount)
         elif kind is Kind.DEDUCTION:
             agg.deductions += op.amount
-            note_expense(op, op.amount)
         elif kind is Kind.COMPENSATION:
             agg.compensation += op.amount
         elif kind is Kind.CORRECTION:

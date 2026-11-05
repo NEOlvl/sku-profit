@@ -61,7 +61,7 @@ def test_golden_report(inputs, tmp_path, capsys):
     assert summary["Артикулов без закупки (исключены)"] == 1
     assert summary["Убыточных артикулов"] == 1
     assert summary["Общие расходы (хранение, приёмка, прочие), ₽"] == 240
-    assert summary["Предупреждений"] == 2                  # W001 и W003
+    assert summary["Предупреждений"] == 1                  # только W001 (I001 не считается)
     assert isinstance(summary["Прибыль магазина, ₽"], (int, float))  # число, не текст
 
     rows = data["По артикулам"]
@@ -79,7 +79,7 @@ def test_golden_report(inputs, tmp_path, capsys):
     assert recon[-1] == ["Итого к оплате", 3690, None, None, None]
 
     warns = data["Предупреждения"]
-    assert [r[0] for r in warns[1:]] == ["W001", "W003", "I001"]
+    assert [r[0] for r in warns[1:]] == ["W001", "I001"]
     assert warns[1][3] == "A3"
 
     out_text = capsys.readouterr().out
@@ -153,7 +153,7 @@ def test_warnings_limit(inputs, tmp_path):
     res = run(date(2026, 10, 26), [inputs["detail"]], inputs["ads"], inputs["costs"], cfg, app,
               out_dir=tmp_path / "out")
     warns = sheets(res.report_path)["Предупреждения"]
-    assert len(warns) == 3 and warns[-1][2] == "ещё 2…"
+    assert len(warns) == 3 and warns[-1][2] == "ещё 1…"   # W001 показан, I001 свёрнут
 
 
 def test_performance_100k_rows(inputs, tmp_path):  # T18
